@@ -7,12 +7,7 @@ const write = apps => { try { localStorage.setItem(KEY, JSON.stringify(apps)); }
 
 export const listApps = () => read();
 export const getApp = id => read().find(a => a.id === id) || null;
-// Most recently saved token, to pre-fill the add form. Falls back to the token an older launcher kept (wg_token).
-export const lastToken = () => {
-  const t = (read().filter(a => a.token).pop() || {}).token;
-  if (t) return t;
-  try { return localStorage.getItem('wg_token') || ''; } catch { return ''; }
-};
+export const lastToken = () => (read().filter(a => a.token).pop() || {}).token || '';
 
 /** Add or update an app. An empty token never overwrites a saved one. */
 export function saveApp({ repo, ref = '', token = '' }) {
