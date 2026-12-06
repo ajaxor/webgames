@@ -4,7 +4,7 @@
 //     localStorage namespace, the app's commit info (window.WG_VERSION) and its own PWA manifest/icon into its HTML.
 //  3. Generates manifest/<id>.webmanifest from the app's cached webgame.json, so every app installs as its own app.
 // (encPath/fileKey duplicate js/sync.js: a classic worker cannot import ES modules in every browser.)
-const CACHE = 'webgames-shell-v12';
+const CACHE = 'webgames-shell-v13';
 const SHELL = [
   './', 'index.html', 'app.html', 'play.html', 'css/base.css',
   'js/core.js', 'js/store.js', 'js/sync.js', 'js/pwa.js', 'js/ui.js',
