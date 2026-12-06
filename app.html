@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>App</title>
+<meta name="theme-color" content="#0e0f13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/base.css">
+<style>
+  .back { color: var(--muted); text-decoration: none; font-size: 15px; display: inline-block; padding: 6px 0 14px; }
+  .hero { text-align: center; padding: 8px 0 10px; }
+  .hero img { width: 128px; height: 128px; border-radius: 28px; box-shadow: 0 10px 30px rgba(0,0,0,.45); background: var(--panel-2); }
+  h1 { font-size: 26px; letter-spacing: -.02em; margin: 16px 0 4px; }
+  .hero p { color: var(--muted); margin: 2px auto; max-width: 380px; }
+  .status { text-align: center; margin: 8px 0 4px; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  ol { margin: 0; padding-left: 22px; } li { margin: 8px 0; }
+  li svg { width: 18px; height: 18px; vertical-align: -3px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .btn + .btn, .stack .btn { margin-top: 0; }
+  .sp { margin-top: 14px; }
+  code { background: var(--panel-2); padding: 1px 5px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back" href="./">‹ All apps</a>
+  <div id="fatal" class="err hidden" style="text-align:center;padding:40px 0"></div>
+
+  <div id="content" class="hidden">
+    <div class="hero">
+      <img id="icon" alt="" src="icons/icon-512.png">
+      <h1 id="title"></h1>
+      <p id="desc"></p>
+      <p id="repoLine" class="note"></p>
+    </div>
+    <div class="status"><div id="statusText"></div><div class="bar hidden" id="bar"><i></i></div></div>
+
+    <div class="sp stack">
+      <button class="btn hidden" id="installBtn" type="button">Install app</button>
+      <a class="btn hidden" id="safariBtn" href="#">Open in Safari to install</a>
+    </div>
+
+    <div class="card hidden" id="iosCard">
+      <h2>Install on iPhone / iPad</h2>
+      <ol>
+        <li>Open this page in <b>Safari</b>.</li>
+        <li>Tap <b>Share</b>
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+          at the bottom of the screen.</li>
+        <li>Scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        <li>Open it from your Home Screen. It copies the latest files from GitHub every time it starts and keeps working offline.</li>
+      </ol>
+    </div>
+    <div class="card hidden" id="androidCard">
+      <h2>Install on Android</h2>
+      <ol><li>Tap <b>Install app</b> above, or use Chrome's <b>⋮</b> menu → <b>Install app</b>.</li><li>Open it from your Home Screen.</li></ol>
+    </div>
+    <div class="card hidden" id="desktopCard">
+      <h2>Install on desktop</h2>
+      <ol><li>Use the install icon in the address bar, or the browser menu → <b>Install</b>.</li></ol>
+    </div>
+    <div class="card hidden" id="standaloneCard">
+      <h2>Install</h2>
+      <p style="margin:0">Installing happens in your browser. Open the link below there.</p>
+    </div>
+
+    <div class="card">
+      <h2>Share</h2>
+      <div class="stack">
+        <button class="btn ghost" id="copyLink" type="button">Copy share link</button>
+        <button class="btn ghost hidden" id="shareBtn" type="button">Share…</button>
+      </div>
+      <p class="note">Whoever opens the link gets this repo and its access token added to their launcher. Only share it with people you trust to read the repo.</p>
+    </div>
+
+    <div class="card">
+      <h2>Manage</h2>
+      <div class="stack">
+        <a class="btn ghost" id="openBtn" href="#">Open in browser</a>
+        <button class="btn ghost" id="updateBtn" type="button">Re-download all files</button>
+        <button class="btn ghost" id="tokenBtn" type="button">Change access token</button>
+        <button class="btn ghost danger" id="removeBtn" type="button">Remove from this device</button>
+      </div>
+      <p class="note" id="versionLine"></p>
+    </div>
+  </div>
+</div>
+
+<dialog id="tokDlg">
+  <form class="sheet" id="tokForm" method="dialog">
+    <h3>Access token</h3>
+    <label for="tokIn">GitHub access token</label>
+    <input id="tokIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+    <div class="stack" style="margin-top:16px">
+      <button class="btn" type="submit">Save</button>
+      <button class="btn ghost" id="tokCancel" type="button">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { $, toast, copyText } from './js/ui.js';
+import { ago, fmtBytes } from './js/core.js';
+import { getApp, saveApp, removeApp, importFromLocation } from './js/store.js';
+import { getMeta, syncApp, removeAppData, appFileUrl } from './js/sync.js';
+import { registerSW, isStandalone, applyAppMeta, setManifest, appManifestHref, playHref, shareLink } from './js/pwa.js';
+
+const ua = navigator.userAgent;
+const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(ua);
+const standalone = isStandalone();
+let app, meta, deferred = null;
+
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('installBtn').classList.remove('hidden'); });
+window.addEventListener('appinstalled', () => $('installBtn').classList.add('hidden'));
+$('installBtn').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('installBtn').classList.add('hidden'); };
+
+function setStatus(text, progress = null) {
+  $('statusText').textContent = text;
+  $('bar').classList.toggle('hidden', progress === null);
+  if (progress !== null) $('bar').firstElementChild.style.width = Math.round(progress * 100) + '%';
+}
+
+function render() {
+  const d = meta && meta.descriptor;
+  $('title').textContent = d ? d.title : app.repo.split('/')[1];
+  $('desc').textContent = d ? d.description : '';
+  $('repoLine').textContent = app.repo + (app.ref ? ' @ ' + app.ref : '');
+  $('icon').src = d && d.icon ? appFileUrl(app.id, d.icon) : 'icons/icon-512.png';
+  $('versionLine').textContent = meta
+    ? `${meta.count} files, ${fmtBytes(meta.bytes)}, downloaded ${ago(meta.fetchedAt)}` +
+      (meta.commit ? `. Commit ${meta.commit.sha.slice(0, 7)} from ${new Date(meta.commit.date).toLocaleString()}.` : '.')
+    : 'Not downloaded yet.';
+  const ready = !!meta;
+  $('iosCard').classList.toggle('hidden', !(ready && isIOS && !standalone));
+  $('androidCard').classList.toggle('hidden', !(ready && isAndroid && !standalone));
+  $('desktopCard').classList.toggle('hidden', !(ready && !isIOS && !isAndroid && !standalone));
+  $('standaloneCard').classList.toggle('hidden', !(ready && standalone));
+  const safari = $('safariBtn');
+  safari.classList.toggle('hidden', !(ready && standalone && isIOS));
+  if (standalone && isIOS) {
+    const link = new URL('app.html?app=' + encodeURIComponent(app.id), location.href).href + '#' + new URL(shareLink(app)).hash.slice(1);
+    safari.href = 'x-safari-' + link; // iOS 17+: only Safari can add to the Home Screen
+    safari.onclick = () => { copyText(link); setTimeout(() => { if (!document.hidden) toast('Safari did not open? The link is copied: paste it into Safari.', 6000); }, 1500); };
+  }
+  $('openBtn').classList.toggle('hidden', standalone);
+  if (d) {
+    applyAppMeta(app, meta);
+    setManifest(appManifestHref(app)); // what "Add to Home Screen" saves, token included
+  }
+}
+
+async function download(force) {
+  $('updateBtn').disabled = true;
+  setStatus(navigator.onLine === false ? '' : 'Copying files…', 0);
+  try {
+    const r = await syncApp(app, { force, onProgress: (done, total) => setStatus(`Copying files… ${done} / ${total}`, total ? done / total : 1) });
+    if (r.status === 'offline') toast('GitHub could not be reached.');
+    meta = r.meta || meta;
+    setStatus('');
+  } catch (e) {
+    setStatus(meta ? 'Could not update: ' + e.message : e.message);
+    $('statusText').style.color = 'var(--bad)';
+    return;
+  } finally { $('bar').classList.add('hidden'); $('updateBtn').disabled = false; }
+  $('statusText').style.color = '';
+  render();
+}
+
+$('copyLink').onclick = async () => toast((await copyText(shareLink(app))) ? 'Link copied. It contains the access token.' : 'Copy failed', 3500);
+if (navigator.share) {
+  $('shareBtn').classList.remove('hidden');
+  $('shareBtn').onclick = () => navigator.share({ title: ($('title').textContent), url: shareLink(app) }).catch(() => {});
+}
+$('updateBtn').onclick = () => download(true);
+$('openBtn').href = '#';
+$('removeBtn').onclick = async () => {
+  if (!confirm('Remove this app and its downloaded files from this device? (Home Screen icons must be deleted separately.)')) return;
+  await removeAppData(app.id); removeApp(app.id); location.href = './';
+};
+const dlg = $('tokDlg');
+$('tokenBtn').onclick = () => { $('tokIn').value = app.token; dlg.showModal(); };
+$('tokCancel').onclick = () => dlg.close();
+$('tokForm').onsubmit = e => {
+  e.preventDefault();
+  app = saveApp({ repo: app.repo, ref: app.ref, token: $('tokIn').value });
+  dlg.close(); toast('Token saved'); download(false);
+};
+
+(async function main() {
+  const imported = importFromLocation();
+  app = imported[0] || getApp(new URLSearchParams(location.search).get('app'));
+  if (!app) {
+    $('fatal').textContent = 'This app is not on this device. Open the launcher to add it.';
+    return $('fatal').classList.remove('hidden');
+  }
+  $('openBtn').href = playHref(app);
+  $('content').classList.remove('hidden');
+  meta = await getMeta(app.id);
+  render();
+  await registerSW();
+  if (!meta || navigator.onLine) await download(false);
+})();
+</script>
+</body>
+</html>

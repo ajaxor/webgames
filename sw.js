@@ -1,11 +1,13 @@
 // Service worker for the launcher.
 //  1. Caches the launcher shell so it opens offline.
-//  2. Serves each downloaded game's files at  g/<id>/<path>  from the Cache API (filled by lib.js syncGame),
-//     injecting a per-game localStorage namespace and the game's own PWA manifest/icon into its HTML.
-//  3. Generates manifest/<id>.webmanifest from games.json, so every game installs as its own app.
-const CACHE = 'webgames-shell-v11';
+//  2. Serves each downloaded app's files at  g/<id>/<path>  from the Cache API (filled by js/sync.js), injecting a per-app
+//     localStorage namespace, the app's commit info (window.WG_VERSION) and its own PWA manifest/icon into its HTML.
+//  3. Generates manifest/<id>.webmanifest from the app's cached webgame.json, so every app installs as its own app.
+// (encPath/fileKey duplicate js/sync.js: a classic worker cannot import ES modules in every browser.)
+const CACHE = 'webgames-shell-v12';
 const SHELL = [
-  './', 'index.html', 'install.html', 'play.html', 'lib.js', 'games.json',
+  './', 'index.html', 'app.html', 'play.html', 'css/base.css',
+  'js/core.js', 'js/store.js', 'js/sync.js', 'js/pwa.js', 'js/ui.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 const SCOPE = self.registration.scope;
@@ -14,7 +16,6 @@ const META_PATH = '__wg/meta.json';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
@@ -24,63 +25,51 @@ self.addEventListener('activate', e => {
 });
 
 const encPath = p => p.split('/').map(encodeURIComponent).join('/');
-const fileKey = (id, path) => new URL('g/' + encodeURIComponent(id) + '/' + encPath(path), SCOPE).href;
 const abs = p => new URL(p, SCOPE).href;
+const fileUrl = (id, path) => abs('g/' + encodeURIComponent(id) + '/' + encPath(path));
+const json = (o, status = 200, type = 'application/json') => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': type } });
 
-async function gamesJson() {
-  try {
-    const r = await fetch('games.json', { cache: 'no-cache' });
-    if (r.ok) {
-      const copy = r.clone();
-      caches.open(CACHE).then(c => c.put(abs('games.json'), copy));
-      return r.json();
-    }
-  } catch {}
-  const hit = await caches.match(abs('games.json'));
-  return hit ? hit.json() : { games: [] };
+async function readMeta(id) {
+  const hit = await (await caches.open('wg-game-' + id)).match(fileUrl(id, META_PATH));
+  return hit ? hit.json() : null;
 }
-const findGame = async id => ((await gamesJson()).games || []).find(g => g.id === id);
 
-/* ---- per-game manifest ---- */
-async function launcherManifest(k) {
+/* ---- manifests ---- */
+async function launcherManifest(i) {
   const r = (await caches.match(abs('manifest.webmanifest'))) || (await fetch(abs('manifest.webmanifest')));
   const m = await r.json();
-  const start = abs('./');
-  m.id = start; m.scope = SCOPE;
-  m.start_url = k ? start + '?k=' + encodeURIComponent(k) : start; // the installed launcher receives the token from its start URL
-  m.icons = m.icons.map(i => ({ ...i, src: abs(i.src) }));
-  return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json' } });
+  m.id = abs('./'); m.scope = SCOPE;
+  m.start_url = i ? abs('./?i=' + encodeURIComponent(i)) : abs('./'); // an installed launcher gets the app list from its start URL
+  m.icons = m.icons.map(x => ({ ...x, src: abs(x.src) }));
+  return json(m, 200, 'application/manifest+json');
 }
 
-async function gameManifest(id, k) {
-  if (id === '_launcher') return launcherManifest(k);
-  const g = await findGame(id);
-  if (!g) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
-  const icon = g.icon || 'icons/icon-512.png';
-  const start = abs('play.html?game=' + encodeURIComponent(id));
-  // k = an access token to hand to the installed app on its first launch (see play.html); not part of the app's identity.
-  const startUrl = k ? start + '&k=' + encodeURIComponent(k) : start;
-  return new Response(JSON.stringify({
-    id: start,
-    name: g.title || id,
-    short_name: g.shortName || g.title || id,
-    description: g.description || '',
-    start_url: startUrl,
-    scope: SCOPE,
-    display: 'standalone',
-    orientation: g.orientation || 'any',
-    background_color: g.background || '#0e0f13',
-    theme_color: g.theme || g.background || '#0e0f13',
-    categories: ['games'],
+async function appManifest(id, q) {
+  if (id === '_launcher') return launcherManifest(q.get('i'));
+  const meta = await readMeta(id);
+  const d = (meta && meta.descriptor) || {};
+  const repo = q.get('repo') || (meta && meta.repo);
+  if (!repo) return json({}, 404);
+  const ref = q.get('ref') || (meta && meta.ref) || '';
+  const start = new URLSearchParams({ repo });
+  if (ref) start.set('ref', ref);
+  if (q.get('k')) start.set('k', q.get('k')); // handed to the installed app on its first launch (see play.html)
+  const icon = d.icon ? fileUrl(id, d.icon) : abs('icons/icon-512.png');
+  const name = d.title || repo.split('/')[1];
+  return json({
+    id: abs('play.html?app=' + encodeURIComponent(id)),
+    name, short_name: d.shortName || name, description: d.description || '',
+    start_url: abs('play.html?' + start), scope: SCOPE, display: 'standalone',
+    orientation: d.orientation || 'any',
+    background_color: d.background || '#0e0f13', theme_color: d.theme || d.background || '#0e0f13',
     icons: [
-      { src: abs(icon), sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: abs(g.maskableIcon || icon), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: icon, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: d.maskableIcon ? fileUrl(id, d.maskableIcon) : icon, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
-  }), { headers: { 'Content-Type': 'application/manifest+json' } });
+  }, 200, 'application/manifest+json');
 }
 
-/* ---- HTML rewriting for game pages ---- */
-// Each game gets its own localStorage namespace (wg:<id>:) so games sharing this origin can't trample each other's saves.
+/* ---- HTML rewriting for app pages ---- */
 function storageShim(id) {
   return '<script>(function(){try{var P=' + JSON.stringify('wg:' + id + ':') + ',real=window.localStorage;' +
     'function mk(){var api={getItem:function(k){return real.getItem(P+k)},setItem:function(k,v){real.setItem(P+k,String(v))},' +
@@ -95,26 +84,32 @@ function storageShim(id) {
     'var s=mk();Object.defineProperty(window,"localStorage",{configurable:true,get:function(){return s}})}catch(e){}})();</' + 'script>';
 }
 
+// window.WG_VERSION = { sha, shortSha, date (ISO commit time), message } of the commit the installed files came from, or null.
+const versionOf = meta => {
+  const c = meta && meta.commit;
+  return c ? { sha: c.sha, shortSha: c.sha.slice(0, 7), date: c.date, message: c.message || '' } : null;
+};
+const versionShim = meta => '<script>window.WG_VERSION=' + JSON.stringify(versionOf(meta)).replace(/</g, '\\u003c') + ';</' + 'script>';
+
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-function pwaTags(g) {
-  const icon = abs(g.appleIcon || g.icon || 'icons/icon-512.png');
-  return '<link rel="manifest" href="' + abs('manifest/' + encodeURIComponent(g.id) + '.webmanifest') + '">' +
+function pwaTags(id, d) {
+  const icon = abs(d.appleIcon ? 'g/' + encodeURIComponent(id) + '/' + encPath(d.appleIcon) : d.icon ? 'g/' + encodeURIComponent(id) + '/' + encPath(d.icon) : 'icons/icon-512.png');
+  return '<link rel="manifest" href="' + abs('manifest/' + encodeURIComponent(id) + '.webmanifest') + '">' +
     '<link rel="apple-touch-icon" href="' + icon + '">' +
-    '<meta name="apple-mobile-web-app-title" content="' + esc(g.shortName || g.title || g.id) + '">' +
-    // Opaque status bar: iOS then lays the page out below it. With black-translucent it sizes the page as if it started below the bar
-    // but draws it underneath, which leaves a dead strip at the bottom of the screen and misplaced HUDs.
-    '<meta name="apple-mobile-web-app-status-bar-style" content="' + esc(g.statusBar || 'black') + '">';
+    '<meta name="apple-mobile-web-app-title" content="' + esc(d.shortName || d.title) + '">' +
+    // Opaque status bar: with black-translucent iOS draws the page under the bar but sizes it as if it started below.
+    '<meta name="apple-mobile-web-app-status-bar-style" content="' + esc(d.statusBar || 'black') + '">';
 }
 
-function rewriteHtml(html, id, game, isEntry) {
-  if (game && isEntry) {
-    // Our manifest/icon/title replace the game's own, so the installed app always matches games.json.
+function rewriteHtml(html, id, meta, isEntry) {
+  const d = meta && meta.descriptor;
+  if (d && isEntry) {
     html = html
       .replace(/<link\b[^>]*\brel=["']?(?:manifest|apple-touch-icon(?:-precomposed)?)["']?[^>]*>/gi, '')
       .replace(/<meta\b[^>]*\bname=["']apple-mobile-web-app-(?:title|status-bar-style)["'][^>]*>/gi, '');
   }
-  const inject = storageShim(id) + (game && isEntry ? pwaTags(game) : '');
+  const inject = storageShim(id) + versionShim(meta) + (d && isEntry ? pwaTags(id, d) : '');
   let m;
   if ((m = /<head[^>]*>/i.exec(html)) || (m = /<html[^>]*>/i.exec(html)) || (m = /<!doctype[^>]*>/i.exec(html))) {
     const at = m.index + m[0].length;
@@ -123,25 +118,21 @@ function rewriteHtml(html, id, game, isEntry) {
   return inject + html;
 }
 
-async function serveGame(id, rawPath) {
+async function serveApp(id, rawPath) {
   const cache = await caches.open('wg-game-' + id);
   let path;
   try { path = decodeURIComponent(rawPath); } catch { path = rawPath; }
-  let entry = null;
-  const metaHit = await cache.match(fileKey(id, META_PATH));
-  if (metaHit) entry = (await metaHit.json()).entry;
-  if (path === '' ) path = entry || 'index.html';
+  const meta = await readMeta(id);
+  const entry = meta && meta.entry;
+  if (path === '__wg/version.json') return json(versionOf(meta)); // same data as window.WG_VERSION, for non-HTML consumers
+  if (path === '') path = entry || 'index.html';
   else if (path.endsWith('/')) path += 'index.html';
   if (path.startsWith('__wg/')) return new Response('Not found', { status: 404 });
 
-  const hit = await cache.match(fileKey(id, path));
-  if (!hit) return new Response('Not found in the downloaded game files: ' + path, { status: 404, headers: { 'Content-Type': 'text/plain' } });
-
-  const type = hit.headers.get('Content-Type') || '';
-  if (!type.startsWith('text/html')) return hit;
-  const game = await findGame(id);
-  const html = rewriteHtml(await hit.text(), id, game, path === entry);
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  const hit = await cache.match(fileUrl(id, path));
+  if (!hit) return new Response('Not found in the downloaded app files: ' + path, { status: 404, headers: { 'Content-Type': 'text/plain' } });
+  if (!(hit.headers.get('Content-Type') || '').startsWith('text/html')) return hit;
+  return new Response(rewriteHtml(await hit.text(), id, meta, path === entry), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 /* ---- routing ---- */
@@ -149,26 +140,21 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // never touch api.github.com
-  if (!url.href.startsWith(SCOPE)) return;
+  if (url.origin !== self.location.origin || !url.href.startsWith(SCOPE)) return; // never touch api.github.com
   const rel = url.pathname.slice(new URL(SCOPE).pathname.length);
 
   let m = /^manifest\/([^/]+)\.webmanifest$/.exec(rel);
-  if (m) { e.respondWith(gameManifest(decodeURIComponent(m[1]), url.searchParams.get('k'))); return; }
-
+  if (m) { e.respondWith(appManifest(decodeURIComponent(m[1]), url.searchParams)); return; }
   m = /^g\/([^/]+)\/(.*)$/.exec(rel);
-  if (m) { e.respondWith(serveGame(decodeURIComponent(m[1]), m[2])); return; }
+  if (m) { e.respondWith(serveApp(decodeURIComponent(m[1]), m[2])); return; }
 
-  // Stale-while-revalidate for the launcher shell.
+  // Stale-while-revalidate for the launcher shell. Pages are keyed without their query/hash, which can hold tokens.
+  const key = req.mode === 'navigate' ? url.origin + url.pathname : req;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
-    const net = fetch(req).then(r => {
-      if (r.ok) cache.put(req, r.clone());
-      return r;
-    }).catch(() => null);
+    const hit = await cache.match(key);
+    const net = fetch(req).then(r => { if (r.ok) cache.put(key, r.clone()); return r; }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
-    const r = await net;
-    return r || new Response('Offline', { status: 503 });
+    return (await net) || new Response('Offline', { status: 503 });
   })());
 });

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Nathan's Web Games</title>
+<title>Web Games</title>
 <meta name="theme-color" content="#0e0f13">
-<meta name="description" content="Launcher for my web games.">
+<meta name="description" content="Install apps and games from your private GitHub repos.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -13,235 +13,126 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Web Games">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="stylesheet" href="css/base.css">
 <style>
-  :root {
-    --bg: #0e0f13; --panel: #171922; --panel-2: #1f222d; --line: #2a2e3b;
-    --text: #eceef4; --muted: #8b90a3; --accent: #e8a93a; --accent-ink: #1a1305;
-    --ok: #5cc98a; --bad: #ef6a6a;
-    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); }
-  body {
-    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-    min-height: 100vh; padding: calc(var(--safe-t) + 16px) 16px calc(var(--safe-b) + 24px);
-    max-width: 760px; margin: 0 auto;
-  }
   header { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
-  h1 { font-size: 24px; letter-spacing: -.02em; margin: 0; flex: 1; }
-  h1 span { color: var(--accent); }
-  .icon-btn {
-    appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text);
-    height: 40px; min-width: 40px; padding: 0 12px; border-radius: 12px; font: inherit; font-size: 14px;
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
-  }
-  .icon-btn:active { background: var(--panel-2); }
-  .icon-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .banner {
-    background: #2a2210; border: 1px solid #5a4614; color: #f0d48a; border-radius: 12px;
-    padding: 12px 14px; margin-bottom: 16px; font-size: 14px; display: none;
-  }
-  .banner button { margin-left: 8px; }
-
+  h1 { font-size: 24px; letter-spacing: -.02em; margin: 0; flex: 1; } h1 span { color: var(--accent); }
+  header .btn { width: auto; height: 40px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .card {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
-    display: flex; flex-direction: column; position: relative; text-decoration: none; color: inherit;
-  }
-  .card:active { transform: scale(.98); }
-  .card .art { aspect-ratio: 1; width: 100%; background: var(--panel-2); display: block; object-fit: cover; }
-  .card .body { padding: 10px 12px 12px; }
-  .card h2 { font-size: 15px; margin: 0 0 2px; letter-spacing: -.01em; }
-  .card p { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .cta { font-size: 12.5px; font-weight: 600; color: var(--accent); }
-
-  .empty { text-align: center; color: var(--muted); padding: 48px 12px; border: 1px dashed var(--line); border-radius: 18px; }
-  .empty code { background: var(--panel); padding: 2px 6px; border-radius: 6px; color: var(--text); }
-
-  /* settings sheet */
-  dialog {
-    border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 20px;
-    padding: 0; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 40px);
-  }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  .sheet { padding: 18px; }
-  .sheet h3 { margin: 0 0 4px; font-size: 18px; }
-  .sheet .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-  .row { display: flex; gap: 8px; }
-  input[type=password], input[type=text] {
-    flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--text); padding: 0 12px; font: 15px ui-monospace, Menlo, monospace;
-  }
-  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .btn {
-    appearance: none; border: 0; border-radius: 12px; height: 44px; padding: 0 16px; font: inherit; font-weight: 600; cursor: pointer;
-    background: var(--accent); color: var(--accent-ink);
-  }
-  .btn.ghost { background: var(--panel-2); color: var(--text); font-weight: 500; border: 1px solid var(--line); }
-  .btn.danger { color: var(--bad); }
-  .btn:active { filter: brightness(.9); }
-  .stack { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-  .note { font-size: 12.5px; color: var(--muted); margin-top: 12px; }
-  .toast {
-    position: fixed; left: 50%; bottom: calc(var(--safe-b) + 20px); transform: translateX(-50%);
-    background: var(--panel-2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
-    font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100vw - 32px); text-align: center;
-  }
-  .toast.show { opacity: 1; }
+  .app { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; text-decoration: none; color: inherit; display: block; }
+  .app:active { transform: scale(.98); }
+  .app img { aspect-ratio: 1; width: 100%; background: var(--panel-2); display: block; object-fit: cover; }
+  .app .body { padding: 10px 12px 12px; }
+  .app h2 { font-size: 15px; margin: 0 0 2px; } .app p { margin: 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { text-align: center; padding: 28px 18px; border: 1px dashed var(--line); border-radius: 18px; color: var(--muted); }
+  .empty h2 { color: var(--text); margin: 0 0 6px; font-size: 18px; }
+  footer { margin-top: 28px; }
+  footer .btn { margin-top: 10px; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Nathan's Web <span>Games</span></h1>
-  <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
-</header>
+<div class="page">
+  <header>
+    <h1>Web <span>Games</span></h1>
+    <button class="btn inline" id="addBtn" type="button">+ Add</button>
+  </header>
 
-<div class="banner" id="tokenBanner">
-  No access token yet — add one so installed games can download from your private repos.
-  <button class="icon-btn" id="bannerSettings" style="height:30px;font-size:13px">Add token</button>
+  <main id="grid"></main>
+
+  <footer class="note">
+    Add a private GitHub repo and its access token; it is saved on this device. Open an app to install it on your Home Screen or to copy a link that shares it with a friend. Add this launcher to your Home Screen too and your list comes with it.
+    <button class="btn ghost" id="promptBtn" type="button">Copy a prompt that sets up a repo for this launcher</button>
+  </footer>
 </div>
 
-<main class="grid" id="grid"></main>
-
-<dialog id="settings">
-  <div class="sheet">
-    <h3>Settings</h3>
-    <p class="sub">The token is stored on this device and built into each game you install. Use a read-only, fine-grained token for your game repos. To share, copy the launcher link with the token built in: your friend just opens it.</p>
-    <label for="tokenInput">GitHub access token</label>
+<dialog id="addDlg">
+  <form class="sheet" id="addForm" method="dialog">
+    <h3>Add a repo</h3>
+    <p class="note" style="margin-top:0">The token needs read access to the repo's contents. A fine-grained, read-only token for just that repo is best.</p>
+    <label for="repoIn">Repository</label>
+    <input id="repoIn" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="owner/name or a github.com link">
+    <label for="refIn">Branch (optional)</label>
+    <input id="refIn" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="default branch">
+    <label for="tokIn">Access token</label>
     <div class="row">
-      <input id="tokenInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
-      <button class="btn ghost" id="pasteBtn" type="button">Paste</button>
+      <input id="tokIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+      <button class="btn ghost inline" id="pasteBtn" type="button">Paste</button>
     </div>
-    <div class="stack">
-      <button class="btn" id="saveToken" type="button">Save</button>
-      <div class="row">
-        <button class="btn ghost" id="copyToken" type="button" style="flex:1">Copy token</button>
-        <button class="btn ghost danger" id="clearToken" type="button" style="flex:1">Remove</button>
-      </div>
-      <button class="btn ghost" id="copyLink" type="button">Copy launcher link with token</button>
-      <button class="btn ghost" id="closeSettings" type="button">Done</button>
+    <p class="err hidden" id="addErr"></p>
+    <div class="stack" style="margin-top:16px">
+      <button class="btn" id="addGo" type="submit">Add</button>
+      <button class="btn ghost" id="addCancel" type="button">Cancel</button>
     </div>
-    <p class="note">Tap a game to install it on its own (from the installed launcher this opens Safari). Games download the first time you open them from the Home Screen.</p>
-  </div>
+  </form>
 </dialog>
-
 <div class="toast" id="toast"></div>
 
 <script type="module">
-import { getToken, setToken, loadGames, registerSW, isStandalone } from './lib.js';
+import { $, toast, copyText } from './js/ui.js';
+import { parseRepoInput } from './js/core.js';
+import { listApps, saveApp, lastToken, importFromLocation } from './js/store.js';
+import { getMeta, appFileUrl, probeApp } from './js/sync.js';
+import { registerSW, setManifest, launcherManifestHref } from './js/pwa.js';
 
-const $ = id => document.getElementById(id);
-const grid = $('grid');
-let games = [];
-
-registerSW(); // the service worker generates each game's install manifest
-
-// A link like  .../webgames/?k=<token>  carries the access token to a new device.
-const params = new URLSearchParams(location.search);
-if (params.get('k')) {
-  setToken(params.get('k'));
-  if (isStandalone()) { // the installed app doesn't need it in its address (a browser tab keeps it, so Add to Home Screen can save it)
-    params.delete('k');
-    try { history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '')); } catch {}
-  }
-}
-// So the launcher installs with the token too, its manifest's start URL carries it (the service worker builds that manifest).
-function syncManifest() {
-  const t = getToken();
-  document.querySelector('link[rel=manifest]').href = t ? 'manifest/_launcher.webmanifest?k=' + encodeURIComponent(t) : 'manifest.webmanifest';
-}
-syncManifest();
-
-function toast(msg, ms = 2600) {
-  const t = $('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms);
+registerSW();
+const imported = importFromLocation();
+// A share link adds exactly one app: go straight to it.
+if (imported.length === 1 && new URLSearchParams(location.search).get('app')) {
+  location.replace('app.html?app=' + encodeURIComponent(imported[0].id));
 }
 
-function render() {
+async function render() {
+  const apps = listApps();
+  setManifest(launcherManifestHref(apps)); // an installed launcher keeps the list
+  const grid = $('grid');
   grid.innerHTML = '';
-  if (!games.length) {
-    grid.innerHTML = '<div class="empty" style="grid-column:1/-1">No games yet.<br>Add entries to <code>games.json</code> in the repo.</div>';
+  if (!apps.length) {
+    grid.innerHTML = '<div class="empty"><h2>No apps yet</h2>Tap <b>+ Add</b>, then enter a private GitHub repo and an access token.</div>';
     return;
   }
-  for (const g of games) {
+  const metas = await Promise.all(apps.map(a => getMeta(a.id)));
+  grid.className = 'grid';
+  apps.forEach((app, i) => {
+    const meta = metas[i], d = meta && meta.descriptor;
     const a = document.createElement('a');
-    a.className = 'card';
-    a.href = 'install.html?game=' + encodeURIComponent(g.id);
-    if (isStandalone()) {
-      // iOS only offers Add to Home Screen in Safari, so from the installed launcher hand the game's install page to Safari
-      // (x-safari-https links, iOS 17+). The token rides along because Safari has its own storage.
-      const t = getToken();
-      const link = new URL(a.getAttribute('href') + (t ? '&k=' + encodeURIComponent(t) : ''), location.href).href;
-      a.href = 'x-safari-' + link;
-      a.addEventListener('click', () => {
-        // Fallback for iOS versions that ignore the link: the page address is on the clipboard to paste into Safari.
-        try { navigator.clipboard.writeText(link); } catch {}
-        setTimeout(() => { if (!document.hidden) toast('Safari didn’t open? The link is copied — paste it into Safari.', 6000); }, 1500);
-      });
-    }
-    const img = document.createElement('img');
-    img.className = 'art'; img.alt = ''; img.loading = 'lazy'; img.src = g.icon || 'icons/icon-512.png';
+    a.className = 'app'; a.href = 'app.html?app=' + encodeURIComponent(app.id);
+    const img = document.createElement('img'); img.alt = '';
+    img.src = d && d.icon ? appFileUrl(app.id, d.icon) : 'icons/icon-512.png';
     const body = document.createElement('div'); body.className = 'body';
-    const h = document.createElement('h2'); h.textContent = g.title || g.id;
-    const p = document.createElement('p'); p.textContent = g.description || '';
-    const cta = document.createElement('div'); cta.className = 'cta'; cta.textContent = 'Install ›';
-    body.append(h, p, cta);
-    a.append(img, body);
-    grid.appendChild(a);
-  }
+    const h = document.createElement('h2'); h.textContent = d ? d.title : app.repo.split('/')[1];
+    const p = document.createElement('p'); p.textContent = meta ? app.repo : app.repo + ' · not downloaded';
+    body.append(h, p); a.append(img, body); grid.appendChild(a);
+  });
 }
 
-function refreshBanner() {
-  $('tokenBanner').style.display = !getToken() && games.length ? 'block' : 'none';
-}
-
-/* settings */
-const dlg = $('settings');
-function openSettings() {
-  $('tokenInput').value = getToken();
-  dlg.showModal();
-}
-$('openSettings').onclick = openSettings;
-$('bannerSettings').onclick = openSettings;
-$('closeSettings').onclick = () => dlg.close();
+const dlg = $('addDlg');
+const showErr = m => { $('addErr').textContent = m || ''; $('addErr').classList.toggle('hidden', !m); };
+$('addBtn').onclick = () => { $('repoIn').value = ''; $('refIn').value = ''; $('tokIn').value = lastToken(); showErr(''); dlg.showModal(); };
+$('addCancel').onclick = () => dlg.close();
 $('pasteBtn').onclick = async () => {
-  try { $('tokenInput').value = (await navigator.clipboard.readText()).trim(); }
-  catch { toast('Clipboard blocked — long-press the field to paste'); $('tokenInput').focus(); }
+  try { $('tokIn').value = (await navigator.clipboard.readText()).trim(); } catch { toast('Clipboard blocked: long-press the field to paste'); }
 };
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; }
-  catch {
-    const i = $('tokenInput'); i.focus(); i.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch {}
-    return ok;
-  }
-}
-$('copyToken').onclick = async () => {
-  const t = $('tokenInput').value.trim() || getToken();
-  if (!t) return toast('No token to copy');
-  toast((await copyText(t)) ? 'Token copied' : 'Copy failed — long-press the token to select it');
-};
-$('saveToken').onclick = () => {
-  setToken($('tokenInput').value);
-  dlg.close(); refreshBanner(); syncManifest(); toast('Token saved');
-};
-$('clearToken').onclick = () => { setToken(''); $('tokenInput').value = ''; refreshBanner(); syncManifest(); toast('Token removed'); };
-$('copyLink').onclick = async () => {
-  const t = $('tokenInput').value.trim() || getToken();
-  if (!t) return toast('Add a token first');
-  const link = new URL('./?k=' + encodeURIComponent(t), location.href).href;
-  toast((await copyText(link)) ? 'Launcher link copied — it contains your token' : 'Copy failed');
+$('addForm').onsubmit = async e => {
+  e.preventDefault();
+  const parsed = parseRepoInput($('repoIn').value);
+  if (!parsed) return showErr('Enter the repo as owner/name or paste its github.com link.');
+  const draft = { repo: parsed.repo, ref: $('refIn').value.trim() || parsed.ref, token: $('tokIn').value.trim() };
+  $('addGo').disabled = true; $('addGo').textContent = 'Checking…'; showErr('');
+  try { await probeApp(draft); }
+  catch (err) { showErr(err.message); $('addGo').disabled = false; $('addGo').textContent = 'Add'; return; }
+  const app = saveApp(draft);
+  $('addGo').disabled = false; $('addGo').textContent = 'Add';
+  dlg.close();
+  location.href = 'app.html?app=' + encodeURIComponent(app.id);
 };
 
-(async function init() {
-  try { games = await loadGames(); } catch (e) { toast(e.message, 4000); }
-  render();
-  refreshBanner();
-})();
+$('promptBtn').onclick = async () => {
+  const guide = new URL('docs/private-repo-guide.md', location.href).href;
+  const text = `Make this repo installable with the Web Games launcher (${new URL('./', location.href).href}). Read ${guide} and follow it exactly, including its checklist and validation step.`;
+  toast((await copyText(text)) ? 'Prompt copied. Paste it into your coding agent.' : 'Copy failed', 3500);
+};
+
+render();
 </script>
 </body>
 </html>
